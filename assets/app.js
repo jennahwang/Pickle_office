@@ -1,5 +1,5 @@
-/* 피클 오피스 — 픽셀 오피스 맵 + 할 일 현황판 + 오피스 지시함
- * 공개 저장소에는 개인정보를 두지 않는다. 실제 데이터는 동기화 주소(Apps Script)에서
+/* 단무지 비서실 — 모바일 카드형 대시보드 + 픽셀 비서실 + 피클 분업·지시함
+ * 공개 저장소에는 개인정보를 두지 않는다. 실제 데이터는 Apps Script 동기화 주소에서
  * PIN으로 받아오고, 없으면 이 브라우저(localStorage)에만 저장한다.
  */
 (function () {
@@ -7,95 +7,104 @@
 
   /* ─────────────────────────── 상수 ─────────────────────────── */
   const W = 320, H = 192;
-
-  const ZONES = {
-    store: { x: 12, y: 100, w: 92, h: 86, label: '매장 업무', name: '매장 업무 존', spot: { x: 84, y: 136 }, labelY: 186 },
-    board: { x: 110, y: 26, w: 98, h: 66, label: '할 일 현황판', name: '현황판 존', spot: { x: 150, y: 88 } },
-    life: { x: 110, y: 100, w: 198, h: 86, label: '일상·위스키 라운지', name: '일상·위스키 라운지', spot: { x: 236, y: 150 } },
-    brk: { x: 12, y: 26, w: 92, h: 66, label: '휴식·커피', name: '휴식·커피 코너', spot: { x: 86, y: 80 } }
-  };
-  // 저장 값은 'break'를 쓴다(예약어 회피)
-  const ZONE_OF = { store: 'store', board: 'board', life: 'life', break: 'brk' };
-  const ZONE_KEY = { store: 'store', board: 'board', life: 'life', brk: 'break' };
-
-  const OBSTACLES = [
-    // 휴식 코너
-    { x: 14, y: 26, w: 62, h: 22 },
-    { x: 84, y: 24, w: 15, h: 20 },
-    // 현황판
-    { x: 114, y: 26, w: 90, h: 52 },
-    // 매장 업무 존
-    { x: 12, y: 102, w: 62, h: 26 },
-    { x: 12, y: 138, w: 62, h: 26 },
-    { x: 84, y: 102, w: 18, h: 22 },
-    // 라운지
-    { x: 204, y: 100, w: 52, h: 28 },
-    { x: 116, y: 156, w: 64, h: 30 },
-    { x: 130, y: 130, w: 30, h: 18 },
-    { x: 194, y: 144, w: 10, h: 12 },
-    { x: 258, y: 164, w: 16, h: 12 }
-  ];
-
-  const C = {
-    wallTop: '#242a44', wallEdge: '#2d3452', wallLine: '#1b2035',
-    window: '#152238', windowGlow: '#26507a', windowLit: '#7fd4ff',
-    floorA: '#3d4464', floorB: '#39405e', floorLine: '#333a56',
-    woodA: '#6d4b36', woodB: '#65452f', woodLine: '#54382a',
-    deskTop: '#c09364', deskFront: '#7d5638', deskEdge: '#9a7349',
-    metal: '#4a5478', metalDark: '#333b57',
-    screen: '#0d1826', screenGlow: '#4fd3ff',
-    white: '#f4f1e6', paper: '#e8e3d2',
-    plant: '#4f9a63', plantDark: '#3b7a4d', pot: '#b5643f',
-    sofa: '#c0554f', sofaDark: '#9c4340',
-    whisky: '#d99a3c', whiskyDark: '#a76f22',
-    rug: '#5a4a74', rugEdge: '#4a3c62',
-    yellow: '#f2d21f', yellowDark: '#bf9f00', yellowLight: '#ffe45c'
-  };
-
-  /* ─────────────────────────── 상태 ─────────────────────────── */
   const STORE_KEY = 'pickle-office-v1';
   const CFG_KEY = 'pickle-office-cfg-v1';
+
+  const SECTIONS = [
+    { key: 'store', label: '매장 운영', icon: '🏬', badge: 'b-store', sub: '당근 · 리뷰 · 인센티브' },
+    { key: 'whisky', label: '위스키 · 대마도', icon: '🥃', badge: 'b-whisky', sub: '직구 · 경매 · 스레드' },
+    { key: 'life', label: '일정 · 생활', icon: '📅', badge: 'b-life', sub: '예약 · 진료 · 알림' },
+    { key: 'break', label: '기타 · 휴식', icon: '☕', badge: 'b-break', sub: '메모 · 기타' }
+  ];
+
+  const ZONE_MAP = {
+    store: 'store',
+    whisky: 'whisky',
+    life: 'life',
+    board: 'life',
+    break: 'break'
+  };
+
+  const ZONES = {
+    brk: { x: 12, y: 24, w: 94, h: 68, spot: { x: 84, y: 78 }, tab: 'life' },
+    board: { x: 112, y: 24, w: 96, h: 68, spot: { x: 158, y: 82 }, tab: 'all' },
+    whisky: { x: 214, y: 24, w: 94, h: 68, spot: { x: 244, y: 80 }, tab: 'whisky' },
+    store: { x: 12, y: 98, w: 140, h: 86, spot: { x: 86, y: 148 }, tab: 'store' },
+    life: { x: 158, y: 98, w: 150, h: 86, spot: { x: 230, y: 150 }, tab: 'life' }
+  };
+
+  const DEFAULT_MEMBERS = [
+    { id: 'owner', name: '람사장', role: 'owner', color: '#7fb3ff', shape: 'mgr', zone: 'store', statusText: '매장 확인 중' },
+    { id: 'danmuji', name: '단무지', role: 'ai', color: '#facc15', shape: 'ㄷ', zone: 'board', statusText: '챙기는 중' }
+  ];
+
+  const DEMO_TASKS = [
+    { id: 'd1', title: '당근 새소식 반응 체크 (미남점·HDN)', zone: 'store', status: 'active', due: '오늘', note: '12월 광고용 새소식 12/1 10:00 예약됨', assignee: '단무지' },
+    { id: 'd2', title: '명촌점 당근 경쟁력 브리핑', zone: 'store', status: 'active', due: '매일 14:00', note: '덕엽 피클 보고 요약', assignee: '덕엽' },
+    { id: 'd3', title: 'Buyee 로컬 발리 10년 창고 도착 대기', zone: 'whisky', status: 'pending', due: '12/13 픽업', note: '창고 도착 시 대마도 배송 신청', assignee: '단무지' },
+    { id: 'd4', title: '미라이 마운자로 약제비 결제', zone: 'life', status: 'active', due: '12/6 마감', note: '미도리하우스 배송 변경 완료', assignee: '단무지' }
+  ];
 
   const state = {
     tasks: [],
     requests: [],
     members: [],
-    filter: null,
-    tab: 'tasks',
+    tab: 'all',
+    search: '',
+    expandedId: null,
     cfg: { url: '', pin: '' },
     remote: false,
-    online: null,   // null=미확인, true=동기화됨, false=오프라인
+    online: null,
     demo: false,
     reqTarget: '',
-    editingNote: null,
-    sending: false,
-    lastFilter: undefined
+    sending: false
   };
 
-  const DEMO_TASKS = [
-    { id: 'demo1', zone: 'store', title: '샘플 · 매장 리뷰 확인', status: 'active', due: '', assignee: '' },
-    { id: 'demo2', zone: 'store', title: '샘플 · 재고 정리', status: 'pending', due: '', assignee: '' },
-    { id: 'demo3', zone: 'board', title: '샘플 · 주간 할 일 정리', status: 'active', due: '', assignee: '' },
-    { id: 'demo4', zone: 'life', title: '샘플 · 라운지 병 정리', status: 'active', due: '', assignee: '' },
-    { id: 'demo5', zone: 'break', title: '샘플 · 커피 사 오기', status: 'done', due: '', assignee: '' }
-  ];
+  const $ = (id) => document.getElementById(id);
 
-  // 동기화 전(로컬)에 쓰는 기본 멤버. 실제 이름은 시트의 members 탭에서 온다.
-  const DEFAULT_MEMBERS = [
-    { id: 'danmuji', name: '단무지', role: 'ai', color: '#facc15', shape: 'ㄷ', zone: 'board', statusText: '대기 중' },
-    { id: 'owner', name: '람사장', role: 'owner', color: '#7fb3ff', shape: 'fm', zone: 'board', statusText: '확인 중' }
-  ];
+  /* ─────────────────────────── 날짜 / 포맷 ─────────────────────────── */
+  function updateHeaderDate() {
+    const now = new Date();
+    const daysKor = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+    const daysEng = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    $('topDatePill').textContent = m + '월 ' + d + '일 ' + daysKor[now.getDay()];
+    $('heroDayLabel').textContent = daysEng[now.getDay()] + ' · ' + m + ' / ' + d;
+  }
 
-  /* ─────────────────────── 저장소 / API ─────────────────────── */
+  function normZone(z) {
+    return ZONE_MAP[z] || 'life';
+  }
+
+  function sectionOf(z) {
+    const k = normZone(z);
+    return SECTIONS.find((s) => s.key === k) || SECTIONS[2];
+  }
+
+  function statusLabel(st) {
+    if (st === 'done') return '완료';
+    if (st === 'pending') return '대기';
+    return '진행 중';
+  }
+
+  function shortTime(s) {
+    if (!s) return '';
+    const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (m) return m[2] + '/' + m[3] + ' ' + m[4] + ':' + m[5];
+    return String(s).slice(0, 16);
+  }
+
+  /* ─────────────────────────── 저장소 / API ─────────────────────────── */
   function loadLocal() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return null;
       const obj = JSON.parse(raw);
-      if (!obj || !Array.isArray(obj.tasks)) return null;
-      return obj;
+      return obj && Array.isArray(obj.tasks) ? obj : null;
     } catch (e) { return null; }
   }
+
   function saveLocal() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
@@ -104,21 +113,25 @@
         members: state.members,
         updated: Date.now()
       }));
-    } catch (e) { /* 저장 공간 없음 — 무시 */ }
+    } catch (e) {}
   }
+
   function loadCfg() {
     try {
       const raw = localStorage.getItem(CFG_KEY);
       if (!raw) return;
       const c = JSON.parse(raw);
-      if (c && typeof c.url === 'string') { state.cfg.url = c.url; state.cfg.pin = String(c.pin || ''); }
-    } catch (e) { /* ignore */ }
+      if (c && typeof c.url === 'string') {
+        state.cfg.url = c.url;
+        state.cfg.pin = String(c.pin || '');
+      }
+    } catch (e) {}
   }
+
   function saveCfg() {
     try { localStorage.setItem(CFG_KEY, JSON.stringify(state.cfg)); } catch (e) {}
   }
 
-  // 설정 링크(#sync=...)로 한 번에 연결: 주소와 PIN이 저장소에는 남지 않는다
   function readHashSync() {
     const m = location.hash.match(/sync=([A-Za-z0-9_\-+/=]+)/);
     if (!m) return false;
@@ -132,7 +145,7 @@
         history.replaceState(null, '', location.pathname + location.search);
         return true;
       }
-    } catch (e) { /* 잘못된 링크는 무시 */ }
+    } catch (e) {}
     return false;
   }
 
@@ -153,7 +166,6 @@
   async function remoteSend(payload) {
     const res = await fetch(state.cfg.url, {
       method: 'POST',
-      // text/plain 으로 보내면 CORS 프리플라이트를 피할 수 있다(Apps Script 대응)
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({ pin: state.cfg.pin }, payload))
     });
@@ -163,369 +175,392 @@
     return data;
   }
 
-  /* ───────────────────────── 정규화 ───────────────────────── */
-  function normalizeTasks(list) {
-    return (list || []).filter(function (t) { return t && t.title; }).map(function (t) {
-      return {
-        id: String(t.id || Math.random().toString(36).slice(2, 10)),
-        title: String(t.title).slice(0, 120),
-        zone: ZONE_OF[t.zone] ? t.zone : 'board',
-        status: (t.status === 'done' || t.status === 'pending') ? t.status : 'active',
-        due: t.due ? String(t.due).slice(0, 20) : '',
-        note: t.note ? String(t.note).slice(0, 400) : '',
-        assignee: t.assignee ? String(t.assignee).replace(/^@/, '').slice(0, 24) : ''
-      };
-    });
-  }
-
-  function normalizeRequests(list) {
-    return (list || []).filter(function (r) { return r && (r.message || r.id); }).map(function (r) {
-      const st = String(r.status || 'pending');
-      return {
-        id: String(r.id || Math.random().toString(36).slice(2, 10)),
-        sender: r.sender ? String(r.sender).replace(/^@/, '').slice(0, 24) : '',
-        target: r.target ? String(r.target).replace(/^@/, '').slice(0, 24) : '단무지',
-        message: String(r.message || '').slice(0, 500),
-        status: (st === 'done' || st === 'in_progress') ? st : 'pending',
-        reply: r.reply ? String(r.reply).slice(0, 800) : '',
-        createdAt: r.createdAt ? String(r.createdAt) : '',
-        updatedAt: r.updatedAt ? String(r.updatedAt) : ''
-      };
-    }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-  }
-
-  const SHAPES = { 'ㄷ': 1, mgr: 1, fm: 1, female: 1, sq: 1, ci: 1 };
-  function normalizeMembers(list) {
-    const out = (list || []).filter(function (m) { return m && m.name; }).map(function (m, i) {
-      const color = /^#[0-9a-fA-F]{6}$/.test(String(m.color || '')) ? String(m.color) : '#8fb8ff';
-      return {
-        id: String(m.id || ('m' + i)),
-        name: String(m.name).replace(/^@/, '').slice(0, 24),
-        role: (m.role === 'owner') ? 'owner' : 'ai',
-        color: color,
-        shape: SHAPES[String(m.shape)] ? String(m.shape) : 'sq',
-        zone: ZONE_KEY[ZONE_OF[m.zone]] ? String(m.zone) : 'board',
-        statusText: m.statusText ? String(m.statusText).slice(0, 60) : ''
-      };
-    });
-    return out.length ? out : DEFAULT_MEMBERS.slice();
-  }
-
   function applySnapshot(data) {
-    if (!data) return;
-    if (Array.isArray(data.tasks)) state.tasks = normalizeTasks(data.tasks);
-    if (Array.isArray(data.requests)) state.requests = normalizeRequests(data.requests);
-    if (Array.isArray(data.members) && data.members.length) state.members = normalizeMembers(data.members);
+    state.tasks = Array.isArray(data.tasks) ? data.tasks : [];
+    state.requests = Array.isArray(data.requests) ? data.requests : [];
+    state.members = Array.isArray(data.members) && data.members.length ? data.members : DEFAULT_MEMBERS.slice();
+    state.demo = false;
+    state.remote = true;
     saveLocal();
+    syncActors();
   }
 
-  function setSync(status, text) {
-    state.online = status;
-    const dot = document.getElementById('syncDot');
-    const label = document.getElementById('syncText');
-    dot.classList.remove('on', 'off', 'err');
-    if (status === true) dot.classList.add('on');
-    else if (status === false) dot.classList.add('off');
-    else dot.classList.add('err');
-    label.textContent = text;
+  function setSync(online, text) {
+    state.online = online;
+    const pill = $('syncBtn');
+    pill.className = 'sync-pill ' + (online === true ? 'on' : (online === false ? 'off' : ''));
+    $('syncText').textContent = text;
+    $('footRight').textContent = online === true ? '시트 동기화 중' : (state.demo ? '미리보기' : '로컬 저장');
   }
 
-  /* ───────────────────────── 멤버 도우미 ───────────────────────── */
-  const mid = function (m) { return m.id || m.name; };
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.hidden = true; }, 2200);
+  }
 
-  function memberList() { return state.members.length ? state.members : DEFAULT_MEMBERS; }
-
-  function memberByName(name) {
-    const n = String(name || '').replace(/^@/, '');
-    return memberList().filter(function (m) { return m.name === n; })[0] || null;
+  function memberList() {
+    return state.members.length ? state.members : DEFAULT_MEMBERS;
   }
 
   function firstAi() {
-    const l = memberList();
-    return l.filter(function (m) { return m.role === 'ai' && m.name === '단무지'; })[0]
-      || l.filter(function (m) { return m.role === 'ai'; })[0]
-      || l[0];
+    return memberList().find((m) => m.role === 'ai') || memberList()[0];
   }
 
-  function ownerMember() {
-    return memberList().filter(function (m) { return m.role === 'owner'; })[0] || null;
-  }
+  /* ─────────────────────────── 요약 & 렌더링 ─────────────────────────── */
+  function renderSummaryAndTabs() {
+    const activeTasks = state.tasks.filter((t) => t.status !== 'done');
+    const cStore = activeTasks.filter((t) => normZone(t.zone) === 'store').length;
+    const cWhisky = activeTasks.filter((t) => normZone(t.zone) === 'whisky').length;
+    const cLife = activeTasks.filter((t) => normZone(t.zone) === 'life').length;
+    const cOpenReq = state.requests.filter((r) => r.status !== 'done').length;
 
-  function assigneeColor(name) {
-    const m = memberByName(name);
-    return m ? m.color : '#9aa3c0';
-  }
+    $('sumStore').textContent = cStore;
+    $('sumWhisky').textContent = cWhisky;
+    $('sumLife').textContent = cLife;
+    $('sumInbox').textContent = cOpenReq;
+    $('sumInboxSub').textContent = '멤버 ' + memberList().length + '명 협업';
 
-  /* ─────────────────────────── 렌더 DOM ─────────────────────────── */
-  const $ = function (id) { return document.getElementById(id); };
+    $('cntAll').textContent = state.tasks.length;
+    $('cntStore').textContent = state.tasks.filter((t) => normZone(t.zone) === 'store').length;
+    $('cntWhisky').textContent = state.tasks.filter((t) => normZone(t.zone) === 'whisky').length;
+    $('cntLife').textContent = state.tasks.filter((t) => normZone(t.zone) === 'life').length;
+    $('cntInbox').textContent = cOpenReq;
 
-  function zoneTag(zone) {
-    const span = document.createElement('span');
-    span.className = 'tag zone-' + zone;
-    const z = ZONES[ZONE_OF[zone] || 'board'];
-    span.textContent = z ? z.label : zone;
-    return span;
-  }
+    $('heroSub').textContent = '매장 운영 ' + cStore + '건, 위스키·대마도 ' + cWhisky + '건, 일정·생활 ' + cLife + '건을 한눈에 모았어요.';
 
-  function renderTabs() {
-    const tasksOn = state.tab === 'tasks';
-    $('tabTasks').classList.toggle('sel', tasksOn);
-    $('tabInbox').classList.toggle('sel', !tasksOn);
-    $('tabTasks').setAttribute('aria-selected', tasksOn ? 'true' : 'false');
-    $('tabInbox').setAttribute('aria-selected', tasksOn ? 'false' : 'true');
-    $('paneTasks').hidden = !tasksOn;
-    $('paneInbox').hidden = tasksOn;
+    // 빠른 일정 칩 2개
+    const chipsEl = $('heroChips');
+    chipsEl.textContent = '';
+    const dueItems = activeTasks.filter((t) => t.due).slice(0, 2);
+    dueItems.forEach((t) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hero-chip';
+      const sec = sectionOf(t.zone);
+      btn.textContent = sec.icon + ' ' + t.due + ' · ' + t.title;
+      btn.addEventListener('click', () => {
+        switchTab(sec.key);
+        state.expandedId = t.id;
+        renderTasks();
+      });
+      chipsEl.appendChild(btn);
+    });
 
-    const open = state.requests.filter(function (r) { return r.status !== 'done'; }).length;
-    const badge = $('reqBadge');
-    badge.hidden = open === 0;
-    badge.textContent = open > 9 ? '9+' : String(open);
+    // 요약 카드 active 표시
+    document.querySelectorAll('.sum-card').forEach((c) => {
+      c.classList.toggle('active', c.dataset.tab === state.tab);
+    });
+    // 세그먼트 탭 active 표시
+    document.querySelectorAll('.seg-tab').forEach((b) => {
+      b.classList.toggle('sel', b.dataset.tab === state.tab);
+    });
+
+    const isInbox = state.tab === 'inbox';
+    $('paneTasks').hidden = isInbox;
+    $('toolbar').hidden = isInbox;
+    if (isInbox) $('addForm').hidden = true;
+    $('paneInbox').hidden = !isInbox;
   }
 
   function renderTasks() {
-    const list = $('taskList');
-    list.textContent = '';
+    const wrap = $('paneTasks');
+    wrap.textContent = '';
+    if (state.tab === 'inbox') return;
 
-    const order = { active: 0, pending: 1, done: 2 };
-    const shown = state.tasks
-      .filter(function (t) { return !state.filter || t.zone === state.filter; })
-      .slice()
-      .sort(function (a, b) { return (order[a.status] - order[b.status]) || a.title.localeCompare(b.title, 'ko'); });
+    const q = state.search.trim().toLowerCase();
+    const filtered = state.tasks.filter((t) => {
+      if (state.tab !== 'all' && normZone(t.zone) !== state.tab) return false;
+      if (!q) return true;
+      return (t.title + ' ' + (t.note || '') + ' ' + (t.due || '') + ' ' + (t.assignee || '')).toLowerCase().includes(q);
+    });
 
-    shown.forEach(function (t) {
-      const row = document.createElement('div');
-      row.className = 'task' + (t.status === 'done' ? ' done' : '');
+    const targetSections = state.tab === 'all'
+      ? SECTIONS
+      : SECTIONS.filter((s) => s.key === state.tab);
 
-      const check = document.createElement('button');
-      check.className = 'check';
-      check.type = 'button';
-      check.setAttribute('aria-label', t.status === 'done' ? '완료 취소' : '완료 표시');
-      check.textContent = t.status === 'done' ? '✓' : '';
-      check.addEventListener('click', function () { toggleDone(t); });
+    let renderedAny = false;
 
-      const body = document.createElement('div');
-      body.className = 'task-body';
-      const title = document.createElement('p');
-      title.className = 'task-title';
-      title.textContent = t.title;
+    targetSections.forEach((sec) => {
+      const items = filtered.filter((t) => normZone(t.zone) === sec.key);
+      if (state.tab === 'all' && items.length === 0) return;
 
-      const meta = document.createElement('div');
-      meta.className = 'task-meta';
-      meta.appendChild(zoneTag(t.zone));
+      renderedAny = true;
+      const card = document.createElement('div');
+      card.className = 'sec-card';
 
-      // 담당 배지 — 누르면 담당이 바뀐다
-      const asg = document.createElement('button');
-      asg.type = 'button';
-      asg.className = 'assignee' + (t.assignee ? '' : ' none');
-      asg.style.color = assigneeColor(t.assignee);
-      asg.textContent = t.assignee ? '@' + t.assignee : '@미지정';
-      asg.title = '눌러서 담당 바꾸기';
-      asg.addEventListener('click', function () { cycleAssignee(t); });
-      meta.appendChild(asg);
+      const head = document.createElement('div');
+      head.className = 'sec-head';
+      const activeCnt = items.filter((t) => t.status !== 'done').length;
+      head.innerHTML = '<div class="sec-title"><span>' + sec.icon + '</span><b>' + sec.label + '</b></div>' +
+        '<span class="sec-count">진행 ' + activeCnt + ' / 전체 ' + items.length + '</span>';
+      card.appendChild(head);
 
-      if (t.status === 'pending') {
-        const p = document.createElement('span');
-        p.className = 'tag pending';
-        p.textContent = '대기';
-        meta.appendChild(p);
+      if (items.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-msg';
+        empty.textContent = '이 영역에 등록된 할 일이 없어요.';
+        card.appendChild(empty);
+      } else {
+        // 완료 항목은 아래로 정렬
+        const sorted = items.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done'));
+        sorted.forEach((t) => card.appendChild(buildTaskRow(t, sec)));
       }
-      if (t.due) {
-        const d = document.createElement('span');
-        d.className = 'tag due';
-        d.textContent = t.due;
-        meta.appendChild(d);
-      }
-
-      body.appendChild(title);
-      body.appendChild(meta);
-
-      // 결과 메모 (단무지·초대된 피클이 남긴 처리 결과)
-      if (state.editingNote === t.id) {
-        const inp = document.createElement('input');
-        inp.type = 'text';
-        inp.className = 'note-edit';
-        inp.maxLength = 200;
-        inp.placeholder = '처리 결과를 한 줄로 남겨 주세요';
-        inp.value = t.note || '';
-        const commit = function () {
-          if (state.editingNote !== t.id) return;
-          const v = inp.value.trim().slice(0, 200);
-          state.editingNote = null;
-          if (v !== t.note) { t.note = v; saveLocal(); pushRemote({ action: 'update', task: t }); }
-          renderTasks();
-        };
-        inp.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter') { e.preventDefault(); commit(); }
-          if (e.key === 'Escape') { state.editingNote = null; renderTasks(); }
-        });
-        inp.addEventListener('blur', commit);
-        body.appendChild(inp);
-        setTimeout(function () { inp.focus(); }, 0);
-      } else if (t.note) {
-        const note = document.createElement('p');
-        note.className = 'task-note';
-        note.textContent = '↳ ' + t.note;
-        body.appendChild(note);
-      }
-
-      const tools = document.createElement('div');
-      tools.className = 'task-tools';
-
-      const noteBtn = document.createElement('button');
-      noteBtn.className = 'note-btn';
-      noteBtn.type = 'button';
-      noteBtn.setAttribute('aria-label', '결과 메모');
-      noteBtn.title = '결과 메모';
-      noteBtn.textContent = '✎';
-      noteBtn.addEventListener('click', function () {
-        state.editingNote = t.id;
-        renderTasks();
-      });
-
-      const del = document.createElement('button');
-      del.className = 'del';
-      del.type = 'button';
-      del.setAttribute('aria-label', '삭제');
-      del.textContent = '✕';
-      del.addEventListener('click', function () { removeTask(t); });
-
-      tools.appendChild(noteBtn);
-      tools.appendChild(del);
-
-      row.appendChild(check);
-      row.appendChild(body);
-      row.appendChild(tools);
-      list.appendChild(row);
+      wrap.appendChild(card);
     });
 
-    $('emptyState').hidden = shown.length > 0;
-
-    // 통계 + 존 카운트
-    const counts = { active: 0, pending: 0, done: 0 };
-    const zoneCount = { store: 0, board: 0, life: 0, break: 0 };
-    state.tasks.forEach(function (t) {
-      counts[t.status] = (counts[t.status] || 0) + 1;
-      if (t.status !== 'done') zoneCount[t.zone] = (zoneCount[t.zone] || 0) + 1;
-    });
-    $('stActive').textContent = counts.active;
-    $('stPending').textContent = counts.pending;
-    $('stDone').textContent = counts.done;
-    Object.keys(zoneCount).forEach(function (z) { $('cnt-' + z).textContent = zoneCount[z]; });
-
-    const z = state.filter;
-    $('panelTitle').textContent = z ? ZONES[ZONE_OF[z]].name : '전체 할 일';
-    $('panelSub').textContent = z ? '이 존의 할 일만 보고 있어요' : '오늘의 진행 상황';
-    $('clearFilter').hidden = !z;
-    document.querySelectorAll('.legend-chip').forEach(function (b) {
-      b.classList.toggle('sel', b.dataset.zone === z);
-    });
-    document.querySelectorAll('.zone-hit').forEach(function (h) {
-      h.classList.toggle('active', h.dataset.zone === z);
-    });
-    // 존 선택은 필터가 바뀔 때만 따라간다(입력 중인 선택을 주기 갱신이 지우지 않게)
-    if (state.lastFilter !== z) {
-      state.lastFilter = z;
-      $('newZone').value = z || 'store';
+    if (!renderedAny) {
+      const card = document.createElement('div');
+      card.className = 'sec-card';
+      card.innerHTML = '<div class="empty-msg">조건에 맞는 할 일이 없어요.</div>';
+      wrap.appendChild(card);
     }
-
-    refreshBubblePool();
   }
 
-  const STATUS_LABEL = { pending: '대기중', in_progress: '진행중', done: '완료' };
+  function buildTaskRow(t, sec) {
+    const row = document.createElement('div');
+    row.className = 'task-row' + (t.status === 'done' ? ' done' : '');
 
-  function renderInbox() {
-    // 받을 사람 칩
-    const row = $('targetRow');
-    const names = [];
-    memberList().forEach(function (m) { if (names.indexOf(m.name) < 0) names.push(m.name); });
-    if (names.indexOf('전체') < 0) names.push('전체');
+    const main = document.createElement('div');
+    main.className = 'task-main';
 
-    if (!state.reqTarget || names.indexOf(state.reqTarget) < 0) {
-      const ai = firstAi();
-      state.reqTarget = ai ? ai.name : names[0];
+    const chk = document.createElement('button');
+    chk.type = 'button';
+    chk.className = 'chk' + (t.status === 'done' ? ' done' : '');
+    chk.textContent = t.status === 'done' ? '✓' : '';
+    chk.setAttribute('aria-label', '완료 전환');
+    chk.addEventListener('click', () => toggleDone(t));
+
+    const body = document.createElement('div');
+    body.className = 'task-body';
+
+    const title = document.createElement('div');
+    title.className = 'task-title';
+    title.textContent = t.title;
+    body.appendChild(title);
+
+    const meta = document.createElement('div');
+    meta.className = 'task-meta';
+
+    const bSec = document.createElement('span');
+    bSec.className = 'badge ' + sec.badge;
+    bSec.textContent = sec.label;
+    meta.appendChild(bSec);
+
+    if (t.due) {
+      const bDue = document.createElement('span');
+      bDue.className = 'badge b-due';
+      bDue.textContent = t.due;
+      meta.appendChild(bDue);
     }
 
-    row.textContent = '';
-    names.forEach(function (n) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'target-chip' + (state.reqTarget === n ? ' sel' : '');
-      if (n !== '전체') {
-        const i = document.createElement('i');
-        i.style.background = assigneeColor(n);
-        b.appendChild(i);
-      }
-      b.appendChild(document.createTextNode('@' + n));
-      b.addEventListener('click', function () { state.reqTarget = n; renderInbox(); });
-      row.appendChild(b);
+    const bAsg = document.createElement('span');
+    bAsg.className = 'badge b-assignee';
+    bAsg.textContent = t.assignee ? '@' + t.assignee : '@미지정';
+    meta.appendChild(bAsg);
+
+    const bSt = document.createElement('span');
+    bSt.className = 'badge ' + (t.status === 'done' ? 'b-done' : (t.status === 'pending' ? 'b-pending' : 'b-active'));
+    bSt.textContent = statusLabel(t.status);
+    meta.appendChild(bSt);
+
+    body.appendChild(meta);
+
+    const exp = document.createElement('button');
+    exp.type = 'button';
+    exp.className = 'exp-btn';
+    const isOpen = state.expandedId === t.id;
+    exp.textContent = isOpen ? '⌃' : '⌄';
+    exp.addEventListener('click', () => {
+      state.expandedId = isOpen ? null : t.id;
+      renderTasks();
     });
 
-    $('reqInput').placeholder = '@' + state.reqTarget + '에게 시킬 일을 적어 주세요';
+    main.appendChild(chk);
+    main.appendChild(body);
+    main.appendChild(exp);
+    row.appendChild(main);
+
+    if (isOpen) {
+      const detail = document.createElement('div');
+      detail.className = 'task-detail';
+
+      const noteInput = document.createElement('input');
+      noteInput.className = 'note-edit';
+      noteInput.type = 'text';
+      noteInput.placeholder = '메모를 적어 두세요';
+      noteInput.value = t.note || '';
+      noteInput.addEventListener('change', () => {
+        t.note = noteInput.value.trim();
+        saveLocal();
+        if (state.remote) pushRemote({ action: 'update', task: t }, '메모를 저장했어요');
+      });
+      detail.appendChild(noteInput);
+
+      // 영역 변경
+      const zoneRow = document.createElement('div');
+      zoneRow.className = 'detail-actions';
+      SECTIONS.forEach((s) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mini-btn' + (normZone(t.zone) === s.key ? ' sel' : '');
+        b.textContent = s.icon + ' ' + s.label;
+        b.addEventListener('click', () => {
+          t.zone = s.key;
+          saveLocal();
+          render();
+          if (state.remote) pushRemote({ action: 'update', task: t }, s.label + '으로 옮겼어요');
+        });
+        zoneRow.appendChild(b);
+      });
+      detail.appendChild(zoneRow);
+
+      // 담당자 & 상태 & 삭제
+      const actRow = document.createElement('div');
+      actRow.className = 'detail-actions';
+      memberList().forEach((m) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mini-btn' + (t.assignee === m.name ? ' sel' : '');
+        b.textContent = '@' + m.name;
+        b.addEventListener('click', () => {
+          t.assignee = t.assignee === m.name ? '' : m.name;
+          saveLocal();
+          render();
+          if (state.remote) pushRemote({ action: 'update', task: t });
+        });
+        actRow.appendChild(b);
+      });
+
+      const pendBtn = document.createElement('button');
+      pendBtn.type = 'button';
+      pendBtn.className = 'mini-btn' + (t.status === 'pending' ? ' sel' : '');
+      pendBtn.textContent = t.status === 'pending' ? '진행으로' : '대기로';
+      pendBtn.addEventListener('click', () => {
+        t.status = t.status === 'pending' ? 'active' : 'pending';
+        saveLocal();
+        render();
+        if (state.remote) pushRemote({ action: 'update', task: t });
+      });
+      actRow.appendChild(pendBtn);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'mini-btn danger';
+      delBtn.textContent = '삭제';
+      delBtn.addEventListener('click', () => removeTask(t));
+      actRow.appendChild(delBtn);
+
+      detail.appendChild(actRow);
+      row.appendChild(detail);
+    }
+
+    return row;
+  }
+
+  /* ─────────────────────────── 피클 분업 · 지시함 ─────────────────────────── */
+  function renderInbox() {
+    const mWrap = $('inboxMembers');
+    mWrap.textContent = '';
+    memberList().forEach((m) => {
+      const chip = document.createElement('span');
+      chip.className = 'm-chip';
+      const dot = document.createElement('i');
+      dot.style.background = m.color || '#facc15';
+      const nm = document.createElement('span');
+      nm.textContent = m.name;
+      const st = document.createElement('small');
+      st.textContent = m.role === 'owner' ? '주인' : (m.statusText || '대기 중');
+      chip.appendChild(dot);
+      chip.appendChild(nm);
+      chip.appendChild(st);
+      mWrap.appendChild(chip);
+    });
+
+    // 받을 사람 선택 칩
+    const tRow = $('targetRow');
+    tRow.textContent = '';
+    const targets = memberList().filter((m) => m.role !== 'owner').map((m) => m.name);
+    if (!targets.length) targets.push('단무지');
+    targets.push('전체');
+    if (!state.reqTarget || targets.indexOf(state.reqTarget) === -1) {
+      state.reqTarget = targets[0];
+    }
+    targets.forEach((name) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'target-chip' + (state.reqTarget === name ? ' sel' : '');
+      b.textContent = name === '전체' ? '전체 피클' : '@' + name;
+      b.addEventListener('click', () => {
+        state.reqTarget = name;
+        renderInbox();
+      });
+      tRow.appendChild(b);
+    });
 
     // 지시 목록
     const list = $('reqList');
     list.textContent = '';
-    const shown = state.requests.slice();
+    const reqs = state.requests.slice().reverse();
+    $('reqEmpty').hidden = reqs.length > 0;
 
-    shown.forEach(function (r) {
-      const card = document.createElement('div');
-      card.className = 'req' + (r.status === 'done' ? ' is-done' : '');
+    reqs.forEach((r) => {
+      const item = document.createElement('div');
+      item.className = 'req-item';
 
       const top = document.createElement('div');
       top.className = 'req-top';
+      const who = document.createElement('span');
+      who.textContent = (r.sender || '람사장') + ' → @' + (r.target || '단무지');
+      const right = document.createElement('span');
+      const stLabel = r.status === 'done' ? '완료' : (r.status === 'in_progress' ? '진행 중' : '대기');
+      right.textContent = stLabel + (r.createdAt ? ' · ' + shortTime(r.createdAt) : '');
+      top.appendChild(who);
+      top.appendChild(right);
+      item.appendChild(top);
 
-      const tg = document.createElement('span');
-      tg.className = 'req-target';
-      tg.style.color = r.target === '전체' ? '#6be0ff' : assigneeColor(r.target);
-      tg.textContent = '@' + r.target;
-      top.appendChild(tg);
-
-      const st = document.createElement('span');
-      st.className = 'st ' + r.status;
-      st.textContent = STATUS_LABEL[r.status] || r.status;
-      top.appendChild(st);
-
-      const time = document.createElement('span');
-      time.className = 'req-time';
-      time.textContent = shortTime(r.createdAt);
-      top.appendChild(time);
-
-      const del = document.createElement('button');
-      del.className = 'del';
-      del.type = 'button';
-      del.setAttribute('aria-label', '지시 삭제');
-      del.textContent = '✕';
-      del.addEventListener('click', function () { removeRequest(r); });
-      top.appendChild(del);
-
-      const msg = document.createElement('p');
+      const msg = document.createElement('div');
       msg.className = 'req-msg';
       msg.textContent = r.message;
-
-      card.appendChild(top);
-      card.appendChild(msg);
+      item.appendChild(msg);
 
       if (r.reply) {
-        const rep = document.createElement('p');
+        const rep = document.createElement('div');
         rep.className = 'req-reply';
-        rep.textContent = '💬 ' + r.reply;
-        card.appendChild(rep);
+        rep.textContent = '↳ ' + r.reply;
+        item.appendChild(rep);
       }
-      list.appendChild(card);
-    });
 
-    $('reqEmpty').hidden = shown.length > 0;
-    renderTabs();
+      const btns = document.createElement('div');
+      btns.className = 'req-btns';
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button';
+      doneBtn.className = 'mini-btn';
+      doneBtn.textContent = r.status === 'done' ? '다시 열기' : '완료 처리';
+      doneBtn.addEventListener('click', () => toggleReq(r));
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'mini-btn danger';
+      delBtn.textContent = '삭제';
+      delBtn.addEventListener('click', () => removeReq(r));
+      btns.appendChild(doneBtn);
+      btns.appendChild(delBtn);
+      item.appendChild(btns);
+
+      list.appendChild(item);
+    });
   }
 
-  function renderMembers() {
+  function renderMembersModal() {
     const ul = $('memberList');
     ul.textContent = '';
-    memberList().forEach(function (m) {
+    memberList().forEach((m) => {
       const li = document.createElement('li');
       const dot = document.createElement('span');
       dot.className = 'dot';
-      dot.style.background = m.color;
+      dot.style.background = m.color || '#facc15';
       const nm = document.createElement('span');
       nm.textContent = m.name;
       const role = document.createElement('span');
@@ -540,34 +575,41 @@
     $('inviteNote').value = inviteNote();
   }
 
-  function syncAssigneeOptions() {
+  function fillAssigneeOptions() {
     const sel = $('newAssignee');
-    const want = [''].concat(memberList().map(function (m) { return m.name; }));
-    const have = Array.prototype.map.call(sel.options, function (o) { return o.value; });
-    if (have.length === want.length && want.every(function (v, i) { return have[i] === v; })) return;
-    fillAssigneeOptions();
+    const prev = sel.value;
+    sel.textContent = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = '담당 없음';
+    sel.appendChild(none);
+    memberList().forEach((m) => {
+      const o = document.createElement('option');
+      o.value = m.name;
+      o.textContent = '@' + m.name;
+      sel.appendChild(o);
+    });
+    const ai = firstAi();
+    sel.value = (prev && memberList().some((m) => m.name === prev)) ? prev : (ai ? ai.name : '');
   }
 
   function render() {
-    renderTabs();
+    renderSummaryAndTabs();
     renderTasks();
     renderInbox();
-    renderMembers();
-    syncAssigneeOptions();
+    renderMembersModal();
+    fillAssigneeOptions();
   }
 
-  function shortTime(s) {
-    if (!s) return '';
-    const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
-    if (m) return m[2] + '/' + m[3] + ' ' + m[4] + ':' + m[5];
-    return String(s).slice(0, 16);
-  }
-
-  /* ─────────────────────────── 동작 ─────────────────────────── */
+  /* ─────────────────────────── 액션 ─────────────────────────── */
   function uid() { return Math.random().toString(36).slice(2, 10); }
 
   async function pushRemote(payload, okText) {
-    if (!hasRemote()) { saveLocal(); if (okText) toast(okText + ' · 이 기기에만 저장'); return; }
+    if (!hasRemote()) {
+      saveLocal();
+      if (okText) toast(okText + ' · 이 기기 저장');
+      return;
+    }
     try {
       const data = await remoteSend(payload);
       applySnapshot(data);
@@ -580,859 +622,93 @@
     }
   }
 
-  function aiActor() {
-    const ai = firstAi();
-    return ai ? actors[mid(ai)] : null;
-  }
-
   function toggleDone(t) {
     t.status = t.status === 'done' ? 'active' : 'done';
     saveLocal();
     render();
     if (state.remote) pushRemote({ action: 'toggle', id: t.id, task: t });
     const a = aiActor();
-    if (a) bubbleSay(a, t.status === 'done' ? '하나 끝! 🎉' : '다시 할 일로 돌렸어요');
-  }
-
-  function cycleAssignee(t) {
-    const names = [''].concat(memberList().map(function (m) { return m.name; }));
-    const i = names.indexOf(t.assignee || '');
-    t.assignee = names[(i + 1) % names.length];
-    saveLocal();
-    render();
-    if (state.remote) pushRemote({ action: 'update', task: t });
-    const a = aiActor();
-    if (a) bubbleSay(a, t.assignee ? t.assignee + ' 담당으로 바꿨어요' : '담당을 비웠어요');
+    if (a) bubbleSay(a, t.status === 'done' ? '하나 끝! 🎉' : '다시 진행할게요');
   }
 
   function removeTask(t) {
-    state.tasks = state.tasks.filter(function (x) { return x.id !== t.id; });
+    state.tasks = state.tasks.filter((x) => x.id !== t.id);
     saveLocal();
     render();
-    if (state.remote) pushRemote({ action: 'delete', id: t.id });
+    if (state.remote) pushRemote({ action: 'delete', id: t.id }, '삭제했어요');
   }
 
-  function addTask(title, zone, assignee) {
-    const t = { id: uid(), title: title, zone: zone, status: 'active', due: '', note: '', assignee: assignee || '' };
+  function addTask(title, zone, due, note, assignee) {
+    const t = { id: uid(), title, zone, status: 'active', due: due || '', note: note || '', assignee: assignee || '' };
     state.tasks.unshift(t);
     saveLocal();
     render();
-    if (state.remote) pushRemote({ action: 'add', task: t });
-    focusActors(zone);
-    const a = aiActor();
-    if (a) bubbleSay(a, '새 할 일 접수! 「' + title.slice(0, 16) + '」');
+    if (state.remote) pushRemote({ action: 'add', task: t }, '할 일을 추가했어요');
+    else toast('할 일을 추가했어요');
   }
 
   async function sendRequest() {
+    if (state.sending) return;
     const input = $('reqInput');
     const msg = input.value.trim();
-    if (!msg || state.sending) return;
-    const target = state.reqTarget || (firstAi() ? firstAi().name : '단무지');
-    const owner = ownerMember();
-    const r = {
-      id: uid(),
+    if (!msg) return;
+    state.sending = true;
+    const owner = memberList().find((m) => m.role === 'owner');
+    const req = {
+      id: 'r_' + uid(),
       sender: owner ? owner.name : '람사장',
-      target: target,
-      message: msg.slice(0, 300),
+      target: state.reqTarget || '단무지',
+      message: msg,
       status: 'pending',
       reply: '',
-      createdAt: stampNow(),
-      updatedAt: stampNow()
+      createdAt: new Date().toISOString()
     };
-    state.requests.unshift(r);
-    state.sending = true;
-    $('reqSend').disabled = true;
+    state.requests.push(req);
     input.value = '';
     saveLocal();
     render();
-    const targetMember = memberByName(target) || firstAi();
-    const a = (targetMember && actors[mid(targetMember)]) || aiActor();
-    if (a) bubbleSay(a, '@' + target + ' 지시 접수!');
     try {
-      await pushRemote({ action: 'req_add', request: r }, '지시를 보냈어요');
+      if (state.remote) {
+        await pushRemote({ action: 'req_add', request: req }, '@' + req.target + '에게 보냈어요');
+      } else {
+        toast('지시를 적었어요');
+      }
     } finally {
       state.sending = false;
-      $('reqSend').disabled = false;
-      input.focus();
     }
   }
 
-  function removeRequest(r) {
-    state.requests = state.requests.filter(function (x) { return x.id !== r.id; });
+  function toggleReq(r) {
+    r.status = r.status === 'done' ? 'pending' : 'done';
     saveLocal();
     render();
-    if (state.remote) pushRemote({ action: 'req_delete', id: r.id });
+    if (state.remote) pushRemote({ action: 'req_update', request: { id: r.id, status: r.status } });
   }
 
-  function stampNow() {
-    const d = new Date();
-    const p = function (n) { return (n < 10 ? '0' : '') + n; };
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
-      p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
-  }
-
-  function setFilter(zone) {
-    state.filter = state.filter === zone ? null : zone;
-    if (state.tab !== 'tasks') { state.tab = 'tasks'; }
+  function removeReq(r) {
+    state.requests = state.requests.filter((x) => x.id !== r.id);
+    saveLocal();
     render();
-    if (zone) {
-      focusActors(zone);
-      const a = aiActor();
-      if (a) bubbleSay(a, ZONES[zone].name + ' 확인하러 갈게요');
-    }
+    if (state.remote) pushRemote({ action: 'req_delete', id: r.id }, '지시를 지웠어요');
   }
 
-  let toastTimer = null;
-  function toast(msg) {
-    const el = $('toast');
-    el.textContent = msg;
-    el.hidden = false;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.hidden = true; }, 2600);
-  }
-
-  /* ─────────────────────── 픽셀 오피스 렌더링 ─────────────────────── */
-  const canvas = document.getElementById('office');
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-
-  const bg = document.createElement('canvas');
-  bg.width = W; bg.height = H;
-  const bx = bg.getContext('2d');
-
-  function r(x, y, w, h, c) { bx.fillStyle = c; bx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
-
-  function buildBackground() {
-    // 벽
-    r(0, 0, W, 24, C.wallTop);
-    r(0, 0, W, 2, C.wallEdge);
-    r(0, 22, W, 3, C.wallLine);
-    r(0, 22, W, 1, C.wallEdge);
-    // 창문
-    [46, 138, 232].forEach(function (wx) {
-      r(wx, 5, 40, 13, C.window);
-      r(wx, 5, 40, 1, C.windowGlow);
-      r(wx + 19, 5, 2, 13, C.wallLine);
-      r(wx, 11, 40, 1, C.wallLine);
-      r(wx + 4, 8, 1, 1, C.windowLit);
-      r(wx + 12, 13, 1, 1, C.windowLit);
-      r(wx + 27, 7, 1, 1, '#9fd8ff');
-      r(wx + 33, 14, 1, 1, C.windowLit);
-    });
-    // 바닥 (카펫)
-    r(6, 25, W - 12, H - 25, C.floorA);
-    for (let ty = 26; ty < H; ty += 8) {
-      for (let tx = 6; tx < W - 6; tx += 8) {
-        if (((tx / 8) + (ty / 8)) % 2 === 0) r(tx, ty, 8, 8, C.floorB);
-      }
-    }
-    // 라운지 나무 바닥
-    r(110, 100, 198, 88, C.woodA);
-    r(110, 100, 198, 2, '#4b3327');
-    for (let y = 102; y < 188; y += 7) {
-      r(110, y, 198, 1, C.woodB);
-      r(110 + (y % 14 === 0 ? 24 : 60), y, 1, 7, C.woodLine);
-      r(110 + (y % 14 === 0 ? 130 : 96), y, 1, 7, C.woodLine);
-    }
-    // 좌우 벽
-    r(0, 25, 6, H - 25, C.wallLine);
-    r(314, 25, 6, H - 25, C.wallLine);
-    r(6, 25, 1, H - 25, C.wallEdge);
-
-    /* ── 휴식·커피 코너 (좌상) ── */
-    r(14, 28, 62, 20, C.deskFront);
-    r(14, 28, 62, 12, C.deskTop);
-    r(14, 40, 62, 2, C.deskEdge);
-    r(20, 42, 50, 1, '#5c3f29');
-    r(20, 30, 16, 10, '#2b3150');
-    r(22, 31, 12, 5, '#3d466b');
-    r(24, 36, 3, 3, '#d9d3c4');
-    r(30, 30, 2, 2, '#ef6b6b');
-    r(31, 33, 1, 1, '#5fd08a');
-    r(42, 33, 4, 4, C.white);
-    r(48, 34, 3, 3, '#d5cfbe');
-    r(86, 36, 12, 4, C.pot);
-    r(88, 30, 8, 6, C.plant);
-    r(86, 26, 12, 5, C.plantDark);
-    r(90, 24, 4, 3, C.plant);
-    r(62, 33, 8, 6, '#8a6a4a');
-    r(62, 33, 8, 1, '#a1835f');
-    r(16, 74, 12, 3, '#8a6a4a');
-    r(16, 77, 12, 1, '#6b4f35');
-    r(18, 78, 2, 5, C.metalDark);
-    r(24, 78, 2, 5, C.metalDark);
-
-    /* ── 할 일 현황판 (중앙) ── */
-    r(116, 26, 86, 48, '#2b3150');
-    r(118, 28, 82, 44, C.screen);
-    r(118, 28, 82, 3, '#132a3d');
-    for (let i = 0; i < 5; i++) {
-      const y = 34 + i * 7;
-      r(122, y, 3, 3, i < 3 ? '#f2d21f' : '#5fd08a');
-      r(128, y, 40 + ((i * 13) % 34), 3, i < 3 ? '#4fd3ff' : '#3f8f6a');
-      r(128, y + 3, 60, 1, '#1b2b3d');
-    }
-    r(118, 66, 82, 1, '#101d2b');
-    r(150, 74, 18, 2, C.metalDark);
-    r(156, 76, 6, 4, C.metalDark);
-    r(196, 60, 26, 12, C.deskFront);
-    r(196, 60, 26, 4, C.deskTop);
-    r(200, 52, 14, 9, '#1b2035');
-    r(201, 53, 12, 7, '#2e6d8f');
-    r(205, 62, 4, 2, C.metalDark);
-    r(78, 30, 10, 8, '#3a3350');
-    r(79, 31, 8, 6, '#7f6fb8');
-
-    /* ── 매장 업무 존 (좌하) ── */
-    r(6, 96, 104, 92, '#3a4160');
-    for (let y = 100; y < 186; y += 6) r(6, y, 104, 1, '#414866');
-
-    function desk(dx, dy) {
-      r(dx, dy, 60, 24, C.deskFront);
-      r(dx, dy, 60, 16, C.deskTop);
-      r(dx, dy + 16, 60, 1, C.deskEdge);
-      r(dx + 4, dy + 18, 52, 1, '#5c3f29');
-      r(dx + 6, dy - 10, 20, 12, '#1b2035');
-      r(dx + 7, dy - 9, 18, 10, '#2c4a6b');
-      r(dx + 11, dy - 6, 10, 1, '#7fd4ff');
-      r(dx + 11, dy - 3, 6, 1, '#4a8fb8');
-      r(dx + 14, dy + 2, 4, 2, C.metalDark);
-      r(dx + 32, dy - 4, 10, 7, C.paper);
-      r(dx + 33, dy - 3, 8, 1, '#c9c3b0');
-      r(dx + 33, dy - 1, 6, 1, '#c9c3b0');
-      r(dx + 48, dy - 3, 4, 4, C.white);
-      r(dx + 2, dy + 18, 20, 4, '#6b4a30');
-      r(dx + 2, dy + 19, 20, 1, C.deskEdge);
-    }
-    desk(14, 106);
-    desk(14, 142);
-    r(84, 102, 18, 22, '#8f8a7a');
-    r(84, 102, 18, 2, '#a8a291');
-    r(86, 108, 14, 1, '#6e695c');
-    r(86, 116, 14, 1, '#6e695c');
-    r(91, 111, 4, 2, '#4a463c');
-    r(86, 128, 10, 8, '#c9a06a');
-    r(86, 128, 10, 1, '#e0bb85');
-    r(88, 136, 8, 6, '#b98f5c');
-
-    /* ── 라운지 (우하) ── */
-    r(122, 126, 60, 26, C.rug);
-    r(124, 128, 56, 22, '#67568a');
-    r(126, 130, 52, 18, C.rug);
-    r(116, 158, 66, 26, C.sofaDark);
-    r(118, 160, 62, 20, C.sofa);
-    r(118, 160, 62, 4, '#d06a63');
-    r(120, 166, 26, 6, '#b34c47');
-    r(150, 166, 26, 6, '#b34c47');
-    r(128, 152, 16, 8, '#e08883');
-    r(148, 152, 16, 8, '#e08883');
-    r(132, 132, 30, 16, C.deskTop);
-    r(132, 132, 30, 3, '#d0a473');
-    r(134, 148, 2, 4, C.deskFront);
-    r(158, 148, 2, 4, C.deskFront);
-    r(204, 102, 52, 26, '#6b4a30');
-    r(204, 102, 52, 2, '#8a6340');
-    r(206, 108, 48, 1, '#4d3323');
-    r(206, 118, 48, 1, '#4d3323');
-    for (let i = 0; i < 7; i++) {
-      const bxp = 208 + i * 6;
-      const hgt = 6 + ((i * 5) % 4);
-      r(bxp, 108 - hgt, 3, hgt, i % 3 === 0 ? '#4f8f5a' : (i % 3 === 1 ? C.whisky : '#b86b3a'));
-      r(bxp, 107 - hgt, 1, 2, '#2b1f14');
-    }
-    for (let i = 0; i < 5; i++) {
-      const bxp = 210 + i * 8;
-      const hgt = 5 + ((i * 3) % 4);
-      r(bxp, 119 - hgt, 4, hgt, i % 2 ? '#c9a26a' : '#8a4a56');
-      r(bxp, 118 - hgt, 1, 2, '#2b1f14');
-    }
-    r(196, 144, 8, 3, '#d9c9a0');
-    r(198, 147, 2, 9, C.metalDark);
-    r(195, 156, 8, 2, C.metalDark);
-    r(260, 168, 14, 8, '#8d8b9c');
-    r(262, 165, 8, 4, '#9d9bad');
-    r(261, 163, 2, 2, '#8d8b9c');
-    r(268, 163, 2, 2, '#8d8b9c');
-    r(259, 174, 6, 2, '#7d7b8c');
-    r(263, 168, 1, 1, '#2a2a35');
-    r(269, 168, 1, 1, '#2a2a35');
-    r(296, 172, 12, 5, C.pot);
-    r(298, 162, 8, 10, C.plant);
-    r(294, 156, 16, 7, C.plantDark);
-    r(300, 152, 6, 5, C.plant);
-    r(281, 29, 12, 12, '#3a3350');
-    r(282, 30, 10, 10, '#e8e3d2');
-    r(286, 32, 1, 4, '#3a3350');
-    r(287, 35, 3, 1, '#3a3350');
-    r(286, 30, 1, 1, '#b9b2a0');
-    r(176, 28, 8, 10, '#3a3350');
-    r(177, 29, 6, 8, '#6b8fb8');
-    r(288, 46, 12, 8, '#3a3350');
-    r(289, 47, 10, 6, '#c9a06a');
-  }
-
-  /* ── 색 도우미 ── */
-  function shade(hex, f) {
-    const n = parseInt(String(hex).replace('#', ''), 16);
-    let rr = (n >> 16) & 255, gg = (n >> 8) & 255, bb = n & 255;
-    const t = f < 1 ? 0 : 255, p = Math.abs(f - 1);
-    rr = Math.round(rr + (t - rr) * p);
-    gg = Math.round(gg + (t - gg) * p);
-    bb = Math.round(bb + (t - bb) * p);
-    return '#' + [rr, gg, bb].map(function (v) {
-      v = Math.max(0, Math.min(255, v));
-      return (v < 16 ? '0' : '') + v.toString(16);
-    }).join('');
-  }
-
-  /* ── 캐릭터 ── */
-  const actors = {};        // id → actor
-  let actorList = [];
-
-  function drawD(a, color, time) {
-    const x = Math.round(a.x), y = Math.round(a.y);
-    const walking = a.state === 'walk';
-    const step = walking ? Math.floor(time * 8) % 2 : 0;
-    const bob = walking ? (step ? 1 : 0) : (Math.sin(time * 2) > 0.6 ? 1 : 0);
-    const yy = y - bob;
-
-    ctx.save();
-    ctx.translate(x, yy);
-    if (a.dir < 0) ctx.scale(-1, 1);
-
-    ctx.fillStyle = 'rgba(0,0,0,.28)';
-    ctx.fillRect(-6, 0, 12, 2);
-    ctx.fillStyle = shade(color, 0.72);
-    ctx.fillRect(-4 + (step ? 1 : 0), -2, 3, 3);
-    ctx.fillRect(1 - (step ? 1 : 0), -2, 3, 3);
-    // ㄷ 몸통
-    ctx.fillStyle = color;
-    ctx.fillRect(-6, -16, 12, 4);
-    ctx.fillRect(-6, -16, 4, 15);
-    ctx.fillRect(-6, -5, 12, 3);
-    // 하이라이트
-    ctx.fillStyle = shade(color, 1.35);
-    ctx.fillRect(-5, -15, 2, 3);
-    ctx.fillRect(-5, -12, 1, 6);
-    // 테두리 음영
-    ctx.fillStyle = shade(color, 0.72);
-    ctx.fillRect(4, -15, 2, 2);
-    ctx.fillRect(-6, -3, 12, 1);
-    // 눈
-    ctx.fillStyle = '#1b1f2e';
-    const blink = (time % 4.2) < 0.12;
-    if (blink) {
-      ctx.fillRect(-4, -12, 2, 1);
-      ctx.fillRect(-4, -8, 2, 1);
-    } else {
-      ctx.fillRect(-4, -13, 2, 3);
-      ctx.fillRect(-4, -9, 2, 2);
-    }
-    ctx.fillStyle = '#f08aa0';
-    ctx.fillRect(-1, -10, 2, 2);
-    ctx.restore();
-  }
-
-  // 주인 캐릭터 — 여성 픽셀 캐릭터
-  // 어깨까지 오는 밤색 단발 · 크림빛 로즈 니트 · 와인색 플리츠 스커트 · 멤버 색 벨트
-  // shape 값 'mgr'(기존) · 'fm' · 'female' 모두 이 모양으로 그린다.
-  function drawOwner(a, color, time) {
-    const x = Math.round(a.x), y = Math.round(a.y);
-    const walking = a.state === 'walk';
-    const step = walking ? Math.floor(time * 8) % 2 : 0;
-    const bob = walking ? (step ? 1 : 0) : (Math.sin(time * 1.7) > 0.82 ? 1 : 0);
-    const yy = y - bob;
-    const swingA = (walking && step) ? 1 : 0;   // 걸을 때 팔 흔들림
-    const swingB = (walking && !step) ? 1 : 0;
-
-    const hair = '#4a2f2c';        // 밤색 단발
-    const hairHi = '#74483a';
-    const skin = '#f4cdaa';
-    const blush = '#e9909c';
-    const lip = '#d4667a';
-    const knit = '#f6ded9';        // 크림빛 로즈 니트
-    const knitDark = '#e0bebc';
-    const skirt = '#5d3a4c';       // 와인색 스커트
-    const skirtHi = '#7a4f63';
-    const skirtLo = '#472c3b';
-    const shoe = '#241f2e';
-    const gold = '#e8c060';
-    const blink = (time % 4.4) < 0.12;
-
-    ctx.save();
-    ctx.translate(x, yy);
-    if (a.dir < 0) ctx.scale(-1, 1);
-
-    // 그림자
-    ctx.fillStyle = 'rgba(0,0,0,.28)';
-    ctx.fillRect(-5, 0, 11, 2);
-
-    // 뒤로 흐르는 단발 (어깨 아래까지)
-    ctx.fillStyle = hair;
-    ctx.fillRect(-6, -20, 12, 13);
-    ctx.fillRect(-5, -21, 10, 1);
-    ctx.fillRect(-4, -22, 8, 1);
-    ctx.fillStyle = hairHi;
-    ctx.fillRect(-5, -19, 2, 1);
-    ctx.fillRect(-6, -17, 1, 3);
-
-    // 다리 + 힐
-    ctx.fillStyle = skin;
-    ctx.fillRect(-3 + step, -4, 2, 4);
-    ctx.fillRect(1 - step, -4, 2, 4);
-    ctx.fillStyle = shoe;
-    ctx.fillRect(-3 + step, -1, 2, 1);
-    ctx.fillRect(2 - step, -1, 2, 1);
-
-    // 와인색 플리츠 스커트
-    ctx.fillStyle = skirt;
-    ctx.fillRect(-5, -7, 10, 3);
-    ctx.fillStyle = skirtHi;
-    ctx.fillRect(-4, -7, 1, 3);
-    ctx.fillRect(-1, -7, 1, 3);
-    ctx.fillRect(2, -7, 1, 3);
-    ctx.fillStyle = skirtLo;
-    ctx.fillRect(-5, -5, 10, 1);
-
-    // 크림 니트 상의 + 소매
-    ctx.fillStyle = knit;
-    ctx.fillRect(-4, -12, 8, 4);
-    ctx.fillStyle = knitDark;
-    ctx.fillRect(-4, -12, 8, 1);
-    ctx.fillRect(-5, -12, 1, 4 + swingA);
-    ctx.fillRect(4, -12, 1, 4 + swingB);
-    ctx.fillStyle = '#c9a2a1';
-    ctx.fillRect(-5, -9, 1, 1);
-    ctx.fillRect(4, -9, 1, 1);
-
-    // 멤버 색 벨트 + 금 버클
-    ctx.fillStyle = color;
-    ctx.fillRect(-5, -8, 10, 1);
-    ctx.fillStyle = shade(color, 1.3);
-    ctx.fillRect(-5, -8, 2, 1);
-    ctx.fillStyle = gold;
-    ctx.fillRect(0, -8, 1, 1);
-
-    // 목 + 가는 금 목걸이
-    ctx.fillStyle = skin;
-    ctx.fillRect(-1, -13, 2, 2);
-    ctx.fillStyle = gold;
-    ctx.fillRect(-1, -11, 3, 1);
-
-    // 얼굴
-    ctx.fillStyle = skin;
-    ctx.fillRect(-4, -19, 8, 7);
-
-    // 앞머리 + 옆머리 (얼굴을 감싸는 단발)
-    ctx.fillStyle = hair;
-    ctx.fillRect(-4, -20, 8, 2);
-    ctx.fillRect(-4, -18, 6, 1);         // 한쪽으로 넘긴 앞머리 끝
-    ctx.fillRect(-6, -19, 2, 10);
-    ctx.fillRect(4, -19, 2, 10);
-
-    // 눈 · 볼 · 입술
-    ctx.fillStyle = '#2b1f2b';
-    if (blink) {
-      ctx.fillRect(-2, -16, 1, 1);
-      ctx.fillRect(1, -16, 1, 1);
-    } else {
-      ctx.fillRect(-2, -16, 1, 2);
-      ctx.fillRect(1, -16, 1, 2);
-    }
-    ctx.fillStyle = blush;
-    ctx.fillRect(-4, -14, 1, 1);
-    ctx.fillRect(3, -14, 1, 1);
-    ctx.fillStyle = lip;
-    ctx.fillRect(-1, -14, 2, 1);
-    ctx.restore();
-  }
-
-  // 초대된 다른 피클: 색과 모양만 다른 작은 픽셀 생명체
-  function drawBlob(a, color, shape, time) {
-    const x = Math.round(a.x), y = Math.round(a.y);
-    const walking = a.state === 'walk';
-    const step = walking ? Math.floor(time * 8) % 2 : 0;
-    const bob = walking ? (step ? 1 : 0) : (Math.sin(time * 1.8) > 0.7 ? 1 : 0);
-    const yy = y - bob;
-
-    ctx.save();
-    ctx.translate(x, yy);
-    if (a.dir < 0) ctx.scale(-1, 1);
-
-    ctx.fillStyle = 'rgba(0,0,0,.28)';
-    ctx.fillRect(-6, 0, 12, 2);
-    // 발
-    ctx.fillStyle = shade(color, 0.65);
-    ctx.fillRect(-4 + (step ? 1 : 0), -3, 3, 4);
-    ctx.fillRect(1 - (step ? 1 : 0), -3, 3, 4);
-
-    if (shape === 'ci') {
-      // 둥근 몸
-      ctx.fillStyle = color;
-      ctx.fillRect(-5, -15, 10, 12);
-      ctx.fillRect(-6, -12, 12, 7);
-      ctx.fillStyle = shade(color, 1.3);
-      ctx.fillRect(-4, -14, 3, 3);
-      ctx.fillStyle = shade(color, 0.7);
-      ctx.fillRect(-5, -4, 10, 1);
-    } else {
-      // 네모 몸 (sq / 기타)
-      ctx.fillStyle = color;
-      ctx.fillRect(-5, -15, 10, 12);
-      ctx.fillStyle = shade(color, 1.3);
-      ctx.fillRect(-4, -14, 2, 3);
-      ctx.fillRect(-4, -10, 1, 4);
-      ctx.fillStyle = shade(color, 0.7);
-      ctx.fillRect(3, -14, 2, 2);
-      ctx.fillRect(-5, -4, 10, 1);
-    }
-    // 눈
-    ctx.fillStyle = '#1b1f2e';
-    const blink = (time % 3.7) < 0.1;
-    if (blink) {
-      ctx.fillRect(-3, -10, 2, 1);
-      ctx.fillRect(1, -10, 2, 1);
-    } else {
-      ctx.fillRect(-3, -11, 2, 2);
-      ctx.fillRect(1, -11, 2, 2);
-    }
-    ctx.restore();
-  }
-
-  function drawActor(a, time) {
-    const m = a.member || {};
-    const color = m.color || '#facc15';
-    if (m.shape === 'ㄷ') drawD(a, color, time);
-    else if (m.shape === 'mgr' || m.shape === 'fm' || m.shape === 'female') drawOwner(a, color, time);
-    else drawBlob(a, color, m.shape || 'sq', time);
-  }
-
-  function blocked(x, y) {
-    if (x < 12 || x > 308 || y < 30 || y > 188) return true;
-    for (let i = 0; i < OBSTACLES.length; i++) {
-      const o = OBSTACLES[i];
-      if (x > o.x - 5 && x < o.x + o.w + 5 && y > o.y - 8 && y < o.y + o.h + 6) return true;
-    }
-    return false;
-  }
-
-  function randomSpot(zoneKey) {
-    const z = ZONES[zoneKey] || ZONES.board;
-    for (let i = 0; i < 24; i++) {
-      const x = z.x + 8 + Math.random() * (z.w - 16);
-      const y = z.y + 10 + Math.random() * (z.h - 16);
-      if (!blocked(x, y)) return { x: x, y: y };
-    }
-    return { x: z.spot.x, y: z.spot.y };
-  }
-
-  function syncActors() {
-    const ms = memberList();
-    const keep = {};
-    ms.forEach(function (m) { keep[mid(m)] = true; });
-    Object.keys(actors).forEach(function (id) { if (!keep[id]) delete actors[id]; });
-
-    ms.forEach(function (m, i) {
-      const id = mid(m);
-      if (!actors[id]) {
-        const zone = ZONE_OF[m.zone] || 'board';
-        const farEnough = function (x, y) {
-          return Object.keys(actors).every(function (other) {
-            return Math.hypot(actors[other].x - x, actors[other].y - y) >= 26;
-          });
-        };
-        let spot = randomSpot(zone);
-        for (let k = 0; k < 20; k++) {
-          if (farEnough(spot.x, spot.y)) break;
-          // 한 곳에 몰리면 옆으로 비켜선 자리를 찾는다
-          const nx = spot.x + (k % 2 ? 1 : -1) * Math.ceil((k + 1) / 2) * 11;
-          const ny = spot.y + ((k % 3) - 1) * 7;
-          if (!blocked(nx, ny) && farEnough(nx, ny)) { spot = { x: nx, y: ny }; break; }
-          spot = randomSpot(zone);
-        }
-        actors[id] = {
-          id: id, member: m,
-          x: spot.x, y: spot.y,
-          dir: 1, target: null, state: 'idle', t: 0,
-          next: 2 + Math.random() * 3, zone: zone,
-          bubble: '', bubbleT: 0
-        };
-      }
-      actors[id].member = m;
-    });
-    actorList = ms.map(function (m) { return actors[mid(m)]; }).filter(Boolean);
-    rebuildBubbles();
-    paintBubbles();
-  }
-
-  function focusActors(zoneKey) {
-    const key = ZONE_OF[zoneKey] || zoneKey;
-    const z = ZONES[key];
-    if (!z) return;
-    actorList.forEach(function (a, i) {
-      if (i > 0 && Math.random() < 0.45) return;
-      const spot = randomSpot(key);
-      a.target = { x: spot.x, y: Math.max(spot.y, z.y + 16) };
-      a.state = 'walk';
-      a.zone = key;
-    });
-  }
-
-  function updateActor(a, dt, time) {
-    if (a.target) {
-      const dx = a.target.x - a.x, dy = a.target.y - a.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1.5) {
-        a.target = null;
-        a.state = 'idle';
-        a.t = 0;
-        a.next = 2 + Math.random() * 3;
-      } else {
-        const sp = 26 * dt;
-        const before = { x: a.x, y: a.y };
-        if (Math.abs(dx) > 0.6) {
-          const nx = a.x + Math.sign(dx) * Math.min(Math.abs(dx), sp);
-          if (!blocked(nx, a.y)) { a.x = nx; a.dir = dx > 0 ? 1 : -1; }
-        }
-        if (Math.abs(dy) > 0.4) {
-          const ny = a.y + Math.sign(dy) * Math.min(Math.abs(dy), sp);
-          if (!blocked(a.x, ny)) a.y = ny;
-        }
-        a.state = 'walk';
-        const moved = Math.abs(a.x - before.x) + Math.abs(a.y - before.y);
-        a.stuck = moved < 0.15 ? (a.stuck || 0) + dt : 0;
-        if (a.stuck > 0.5) {
-          a.stuck = 0;
-          a.target = null;
-          a.state = 'idle';
-          a.next = 1 + Math.random() * 2;
-        }
-      }
-    } else {
-      a.t += dt;
-      if (a.t > a.next) {
-        const keys = Object.keys(ZONES);
-        const key = (Math.random() < 0.45 && ZONES[a.zone]) ? a.zone : keys[Math.floor(Math.random() * keys.length)];
-        a.target = randomSpot(key);
-        a.zone = key;
-        a.state = 'walk';
-      }
-    }
-    if (a.bubbleT > 0) {
-      a.bubbleT -= dt;
-      if (a.bubbleT <= 0) a.bubble = '';
-    }
-  }
-
-  const bubblePool = [];
-  function refreshBubblePool() {
-    const active = state.tasks.filter(function (t) { return t.status === 'active'; });
-    const store = active.filter(function (t) { return t.zone === 'store'; }).length;
-    const life = active.filter(function (t) { return t.zone === 'life'; }).length;
-    const board = active.filter(function (t) { return t.zone === 'board'; }).length;
-    bubblePool.length = 0;
-    if (store) bubblePool.push('매장 업무 ' + store + '건 확인 중');
-    if (board) bubblePool.push('현황판 정리 중');
-    if (life) bubblePool.push('일상·위스키 쪽 챙기는 중');
-    const open = state.requests.filter(function (x) { return x.status !== 'done'; }).length;
-    if (open) bubblePool.push('지시 ' + open + '건 처리 중');
-    bubblePool.push('할 일 정리 중', '잠깐 숨 고르는 중', '커피 한 모금', '메모 남기는 중');
-  }
-
-  let bubbleTimer = 0;
-  const overlay = document.getElementById('overlay');
-  let bubbleEls = {};
-  let tagEls = {};
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function buildOverlay() {
-    overlay.textContent = '';
-
-    Object.keys(ZONES).forEach(function (key) {
-      const z = ZONES[key];
-      const hit = document.createElement('button');
-      hit.className = 'zone-hit';
-      hit.dataset.zone = ZONE_KEY[key];
-      hit.style.left = (z.x / W * 100) + '%';
-      hit.style.top = (z.y / H * 100) + '%';
-      hit.style.width = (z.w / W * 100) + '%';
-      hit.style.height = (z.h / H * 100) + '%';
-      hit.setAttribute('aria-label', z.name + ' 열기');
-      hit.addEventListener('click', function () { setFilter(ZONE_KEY[key]); });
-      overlay.appendChild(hit);
-
-      const label = document.createElement('div');
-      label.className = 'zone-label';
-      label.textContent = z.label;
-      label.style.left = ((z.x + z.w / 2) / W * 100) + '%';
-      label.style.top = ((z.labelY || z.y + 2) / H * 100) + '%';
-      overlay.appendChild(label);
-    });
-
-    bubbleEls = {};
-    tagEls = {};
-  }
-
-  function rebuildBubbles() {
-    Object.keys(bubbleEls).forEach(function (k) { if (bubbleEls[k].parentNode) bubbleEls[k].parentNode.removeChild(bubbleEls[k]); });
-    Object.keys(tagEls).forEach(function (k) { if (tagEls[k].parentNode) tagEls[k].parentNode.removeChild(tagEls[k]); });
-    bubbleEls = {};
-    tagEls = {};
-
-    memberList().forEach(function (m, i) {
-      const k = mid(m);
-      const b = document.createElement('div');
-      b.className = 'bubble';
-      b.style.opacity = '0';
-      b.style.background = '#f7f5ea';
-      b.style.borderBottom = '2px solid ' + m.color;
-      overlay.appendChild(b);
-      bubbleEls[k] = b;
-
-      const t = document.createElement('div');
-      t.className = 'name-tag';
-      t.textContent = m.name;
-      t.style.borderColor = m.color;
-      t.style.color = m.color;
-      overlay.appendChild(t);
-      tagEls[k] = t;
-    });
-  }
-
-  function paintBubbles() {
-    actorList.forEach(function (a) {
-      const k = a.id;
-      const el = bubbleEls[k];
-      const tag = tagEls[k];
-      if (tag) {
-        tag.style.left = (a.x / W * 100) + '%';
-        tag.style.top = ((a.y + 1) / H * 100) + '%';
-      }
-      if (!el) return;
-      if (!a.bubble) { el.style.opacity = '0'; return; }
-      el.style.opacity = '1';
-      el.textContent = a.bubble;
-      el.style.left = (a.x / W * 100) + '%';
-      el.style.top = ((a.y - 22) / H * 100) + '%';
-    });
-  }
-
-  function bubbleSay(a, text) {
-    if (!a) return;
-    a.bubble = text;
-    a.bubbleT = 4.2;
-    paintBubbles();
-  }
-
-  function updateBubbles(dt) {
-    bubbleTimer += dt;
-    if (bubbleTimer > 6.5) {
-      bubbleTimer = 0;
-      if (actorList.length && Math.random() < 0.75) {
-        const ai = actorList.filter(function (a) { return a.member && a.member.role === 'ai'; });
-        const pick = (ai.length ? ai : actorList)[Math.floor(Math.random() * (ai.length ? ai.length : actorList.length))];
-        if (pick) {
-          const st = (pick.member && pick.member.statusText) || '';
-          bubbleSay(pick, st && Math.random() < 0.5 ? st : (bubblePool[Math.floor(Math.random() * bubblePool.length)] || '정리 중'));
-        }
-      }
-    }
-    paintBubbles();
-  }
-
-  /* ── 메인 루프 ── */
-  let last = 0;
-  function frame(ts) {
-    const time = ts / 1000;
-    let dt = last ? Math.min((ts - last) / 1000, 0.05) : 0.016;
-    last = ts;
-
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(bg, 0, 0);
-
-    // 화면 깜빡임
-    const glow = 0.55 + Math.sin(time * 2.2) * 0.12;
-    ctx.fillStyle = 'rgba(79,211,255,' + glow.toFixed(3) + ')';
-    ctx.fillRect(120, 32, 4, 2);
-    ctx.fillRect(120, 40, 4, 2);
-    ctx.fillStyle = 'rgba(242,210,31,' + glow.toFixed(3) + ')';
-    ctx.fillRect(120, 36, 3, 3);
-    // 커피 스팀
-    const st = Math.sin(time * 1.6) * 1.5;
-    ctx.fillStyle = 'rgba(220,230,245,.35)';
-    ctx.fillRect(31 + Math.round(st), 26, 1, 3);
-    ctx.fillRect(32 - Math.round(st), 22, 1, 3);
-
-    if (!reduceMotion) {
-      actorList.forEach(function (a) { updateActor(a, dt, time); });
-    }
-
-    const drawList = actorList.slice().sort(function (a, b) { return a.y - b.y; });
-    drawList.forEach(function (a) { drawActor(a, time); });
-
-    updateBubbles(dt);
-    requestAnimationFrame(frame);
-  }
-
-  /* ─────────────────────────── 새로고침 ─────────────────────────── */
-  function snapKey() {
-    return [
-      state.tasks.map(function (t) { return [t.id, t.status, t.note, t.assignee, t.title, t.due].join('~'); }).join('|'),
-      state.requests.map(function (r) { return [r.id, r.status, r.reply, r.updatedAt].join('~'); }).join('|'),
-      state.members.map(function (m) { return [m.id, m.name, m.color, m.shape, m.statusText].join('~'); }).join('|')
-    ].join('#');
-  }
-
-  let lastSnap = null;
-
-  async function refresh(silent) {
-    if (!hasRemote()) {
-      state.remote = false;
-      if (!silent) setSync(null, '로컬 저장');
-      return;
-    }
-    state.remote = true;
-    try {
-      const data = await remoteList();
-      applySnapshot(data);
-      state.demo = false;
-      setSync(true, '동기화됨');
-      const key = snapKey();
-      if (key !== lastSnap) {
-        lastSnap = key;
-        syncActors();
-        render();
-      }
-    } catch (e) {
-      setSync(false, '오프라인');
-      if (!state.tasks.length) {
-        const local = loadLocal();
-        if (local) {
-          state.tasks = normalizeTasks(local.tasks);
-          state.requests = normalizeRequests(local.requests);
-          state.members = normalizeMembers(local.members);
-          syncActors();
-          render();
-        }
-      }
-    }
+  function switchTab(tab) {
+    state.tab = tab;
+    render();
   }
 
   /* ─────────────────────────── 초대 문구 ─────────────────────────── */
   function syncLink() {
     if (!hasRemote()) return '';
-    try {
-      const o = { u: state.cfg.url, p: state.cfg.pin };
-      const b = btoa(unescape(encodeURIComponent(JSON.stringify(o))))
-        .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      return location.origin + location.pathname + '#sync=' + b;
-    } catch (e) { return ''; }
+    const json = JSON.stringify({ u: state.cfg.url, p: state.cfg.pin });
+    const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return location.origin + location.pathname + '#sync=' + b64;
   }
 
   function inviteNote() {
     const link = syncLink();
     if (!link) return '동기화를 먼저 연결하면 초대 문구가 만들어집니다.';
-    return '피클 오피스에 초대해요!\n' + link + '\n이 링크를 한 번 열면 같은 오피스에 캐릭터로 합류합니다.';
+    return '단무지 비서실에 초대해요!\n' + link + '\n이 링크를 열면 같은 비서실에 합류합니다.';
   }
 
   async function copyInvite() {
@@ -1445,212 +721,359 @@
       ta.removeAttribute('readonly');
       ta.select();
       try { document.execCommand('copy'); toast('초대 문구를 복사했어요'); }
-      catch (e2) { toast('복사가 안 되면 문구를 길게 눌러 복사해 주세요'); }
+      catch (e2) { toast('문구를 길게 눌러 복사해 주세요'); }
       ta.setAttribute('readonly', 'readonly');
     }
   }
 
-  /* ─────────────────────────── UI 배선 ─────────────────────────── */
-  function fillAssigneeOptions() {
-    const sel = $('newAssignee');
-    const prev = sel.value;
-    sel.textContent = '';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = '담당 없음';
-    sel.appendChild(none);
-    memberList().forEach(function (m) {
-      const o = document.createElement('option');
-      o.value = m.name;
-      o.textContent = '@' + m.name;
-      sel.appendChild(o);
-    });
+  /* ─────────────────────────── 픽셀 비서실 (밝은 톤) ─────────────────────────── */
+  const canvas = $('office');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  const actors = {};
+  const bubbles = [];
+
+  function mid(m) { return String(m.id || m.name); }
+  function aiActor() {
     const ai = firstAi();
-    sel.value = (prev && memberList().some(function (m) { return m.name === prev; })) ? prev : (ai ? ai.name : '');
+    return ai ? actors[mid(ai)] : null;
   }
 
-  function switchTab(tab) {
-    state.tab = tab;
-    renderTabs();
-    if (tab === 'inbox' && hasRemote()) refresh(true);
+  function syncActors() {
+    const list = memberList();
+    const keep = {};
+    list.forEach((m, idx) => {
+      const k = mid(m);
+      keep[k] = true;
+      const z = ZONES[m.zone] || ZONES.board;
+      if (!actors[k]) {
+        actors[k] = {
+          id: k,
+          member: m,
+          x: z.spot.x + (idx % 3 - 1) * 14,
+          y: z.spot.y,
+          tx: z.spot.x,
+          ty: z.spot.y,
+          dir: 1,
+          step: 0,
+          wait: 60 + idx * 45
+        };
+      } else {
+        actors[k].member = m;
+      }
+    });
+    Object.keys(actors).forEach((k) => { if (!keep[k]) delete actors[k]; });
+  }
+
+  function bubbleSay(actor, text) {
+    bubbles.push({ actor, text, ttl: 160 });
+    if (bubbles.length > 3) bubbles.shift();
+  }
+
+  function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x | 0, y | 0, w | 0, h | 0); }
+
+  function drawRoom() {
+    // 따뜻한 크림 벽 & 우드 바닥
+    rect(0, 0, W, H, '#f5efe2');
+    rect(0, 0, W, 24, '#e9dfc9');
+    rect(0, 22, W, 2, '#d5c7aa');
+
+    // 존 바닥 타일
+    // 좌상 휴식/창가
+    rect(12, 24, 94, 68, '#f9f5eb');
+    // 우상 현황판
+    rect(112, 24, 96, 68, '#f3efe4');
+    // 좌하 매장 데스크
+    rect(12, 98, 140, 86, '#efe7d6');
+    // 우하 위스키/일상 라운지
+    rect(158, 98, 150, 86, '#f6efe0');
+
+    // 창문 (좌상단)
+    rect(24, 6, 42, 16, '#bfe3ff');
+    rect(44, 6, 2, 16, '#fff');
+    rect(24, 13, 42, 2, '#fff');
+
+    // 현황판 보드 (상단 중앙)
+    rect(124, 8, 72, 26, '#ffffff');
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.strokeRect(124.5, 8.5, 71, 25);
+    rect(130, 14, 24, 4, '#93c5fd');
+    rect(130, 21, 34, 4, '#fcd34d');
+    rect(168, 14, 20, 12, '#6ee7b7');
+
+    // 위스키 선반 (우상단)
+    rect(224, 10, 72, 6, '#b48252');
+    rect(232, 4, 5, 6, '#d97706');
+    rect(242, 3, 5, 7, '#b45309');
+    rect(252, 5, 5, 5, '#059669');
+    rect(266, 4, 5, 6, '#f59e0b');
+
+    // 매장 데스크 (좌하단)
+    rect(28, 118, 56, 22, '#d8b48a');
+    rect(28, 140, 56, 5, '#b0895c');
+    rect(42, 108, 22, 14, '#1e293b');
+    rect(44, 110, 18, 10, '#60a5fa');
+
+    // 소파 & 러그 (우하단)
+    rect(182, 146, 90, 32, '#e2d9f3');
+    rect(200, 118, 56, 20, '#e07a5f');
+    rect(200, 136, 56, 5, '#c85a3f');
+
+    // 화분
+    rect(284, 152, 12, 12, '#c87d55');
+    rect(282, 142, 16, 12, '#4ade80');
+
+    // 존 라벨
+    ctx.font = 'bold 8px sans-serif';
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('☕ 휴식', 18, 86);
+    ctx.fillText('📋 현황판', 118, 86);
+    ctx.fillText('🥃 라운지', 220, 86);
+    ctx.fillText('🏬 매장 데스크', 18, 178);
+    ctx.fillText('📅 일정·생활', 166, 178);
+  }
+
+  function drawActor(a) {
+    const x = Math.round(a.x);
+    const y = Math.round(a.y);
+    const bob = a.step % 12 < 6 ? 0 : -1;
+    const m = a.member;
+
+    // 그림자
+    rect(x - 6, y + 6, 12, 3, 'rgba(0,0,0,0.12)');
+
+    if (m.shape === 'ㄷ') {
+      // 단무지 노란 ㄷ
+      rect(x - 6, y - 10 + bob, 12, 3, '#facc15');
+      rect(x - 6, y - 10 + bob, 3, 14, '#facc15');
+      rect(x - 6, y + 1 + bob, 12, 3, '#facc15');
+      rect(x - 2, y - 6 + bob, 2, 2, '#1e293b');
+      rect(x + 3, y - 6 + bob, 2, 2, '#1e293b');
+    } else if (m.role === 'owner') {
+      // 람사장 (단발 + 크림 니트 + 플리츠 스커트)
+      rect(x - 5, y - 13 + bob, 10, 6, '#5c3a21'); // 머리
+      rect(x - 4, y - 10 + bob, 8, 5, '#fde2c8'); // 얼굴
+      rect(x - 3, y - 8 + bob, 1, 2, '#1e293b');
+      rect(x + 2, y - 8 + bob, 1, 2, '#1e293b');
+      rect(x - 5, y - 5 + bob, 10, 6, '#fffbeb'); // 니트
+      rect(x - 5, y + 1 + bob, 10, 5, '#64748b'); // 스커트
+    } else {
+      // 다른 피클 멤버 (둥근 젤리형)
+      rect(x - 6, y - 10 + bob, 12, 13, m.color || '#34d399');
+      rect(x - 4, y - 12 + bob, 8, 3, m.color || '#34d399');
+      rect(x - 3, y - 6 + bob, 2, 2, '#1e293b');
+      rect(x + 2, y - 6 + bob, 2, 2, '#1e293b');
+    }
+
+    // 이름표
+    ctx.font = 'bold 8px sans-serif';
+    const nw = ctx.measureText(m.name).width;
+    rect(x - nw / 2 - 3, y - 22 + bob, nw + 6, 9, 'rgba(255,255,255,0.88)');
+    ctx.fillStyle = '#1e293b';
+    ctx.fillText(m.name, x - nw / 2, y - 15 + bob);
+  }
+
+  function drawBubbles() {
+    bubbles.forEach((b) => {
+      const x = Math.round(b.actor.x);
+      const y = Math.round(b.actor.y) - 28;
+      ctx.font = '10px sans-serif';
+      const w = ctx.measureText(b.text).width + 12;
+      const bx = Math.max(4, Math.min(W - w - 4, x - w / 2));
+      rect(bx, y - 12, w, 15, '#181c28');
+      ctx.fillStyle = '#fff';
+      ctx.fillText(b.text, bx + 6, y - 1);
+    });
+  }
+
+  function tick() {
+    Object.values(actors).forEach((a) => {
+      const dx = a.tx - a.x;
+      const dy = a.ty - a.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.5) {
+        a.x += (dx / dist) * 0.55;
+        a.y += (dy / dist) * 0.55;
+        a.step++;
+      } else {
+        a.wait--;
+        if (a.wait <= 0) {
+          const keys = Object.keys(ZONES);
+          const z = ZONES[keys[(Math.random() * keys.length) | 0]];
+          a.tx = z.spot.x + (Math.random() * 26 - 13);
+          a.ty = z.spot.y + (Math.random() * 14 - 7);
+          a.wait = 90 + ((Math.random() * 120) | 0);
+        }
+      }
+    });
+
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      bubbles[i].ttl--;
+      if (bubbles[i].ttl <= 0) bubbles.splice(i, 1);
+    }
+
+    drawRoom();
+    Object.values(actors).sort((a, b) => a.y - b.y).forEach(drawActor);
+    drawBubbles();
+    requestAnimationFrame(tick);
+  }
+
+  canvas.addEventListener('click', (ev) => {
+    const r = canvas.getBoundingClientRect();
+    const cx = ((ev.clientX - r.left) / r.width) * W;
+    const cy = ((ev.clientY - r.top) / r.height) * H;
+    const hit = Object.values(actors).find((a) => Math.hypot(a.x - cx, a.y - cy) < 18);
+    if (hit) {
+      const m = hit.member;
+      bubbleSay(hit, m.role === 'owner' ? '오늘도 화이팅!' : (m.statusText || '열심히 챙기고 있어요!'));
+      return;
+    }
+    const z = Object.values(ZONES).find((zn) => cx >= zn.x && cx <= zn.x + zn.w && cy >= zn.y && cy <= zn.y + zn.h);
+    if (z && z.tab) switchTab(z.tab);
+  });
+
+  /* ─────────────────────────── 초기화 & 이벤트 ─────────────────────────── */
+  async function refresh(quiet) {
+    if (!hasRemote()) return false;
+    try {
+      const data = await remoteList();
+      applySnapshot(data);
+      setSync(true, '동기화됨');
+      render();
+      return true;
+    } catch (e) {
+      setSync(false, '오프라인');
+      if (!quiet) toast('동기화 확인에 실패했어요');
+      return false;
+    }
   }
 
   function initUI() {
-    buildOverlay();
+    updateHeaderDate();
 
-    document.querySelectorAll('.legend-chip').forEach(function (b) {
-      b.addEventListener('click', function () { setFilter(b.dataset.zone); });
+    document.querySelectorAll('.sum-card').forEach((c) => {
+      c.addEventListener('click', () => switchTab(c.dataset.tab));
+    });
+    document.querySelectorAll('.seg-tab').forEach((b) => {
+      b.addEventListener('click', () => switchTab(b.dataset.tab));
     });
 
-    $('tabTasks').addEventListener('click', function () { switchTab('tasks'); });
-    $('tabInbox').addEventListener('click', function () { switchTab('inbox'); });
+    $('searchInput').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderTasks();
+    });
 
-    $('addForm').addEventListener('submit', function (e) {
+    $('addToggleBtn').addEventListener('click', () => {
+      const form = $('addForm');
+      form.hidden = !form.hidden;
+      if (!form.hidden) {
+        if (state.tab !== 'all' && state.tab !== 'inbox') $('newZone').value = state.tab;
+        $('newTitle').focus();
+      }
+    });
+    $('addCancelBtn').addEventListener('click', () => { $('addForm').hidden = true; });
+
+    $('addForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const input = $('newTitle');
-      const title = input.value.trim();
+      const title = $('newTitle').value.trim();
       if (!title) return;
-      addTask(title, $('newZone').value, $('newAssignee').value);
-      input.value = '';
+      addTask(title, $('newZone').value, $('newDue').value.trim(), $('newNote').value.trim(), $('newAssignee').value);
+      $('newTitle').value = '';
+      $('newDue').value = '';
+      $('newNote').value = '';
+      $('addForm').hidden = true;
     });
 
-    $('clearFilter').addEventListener('click', function () { state.filter = null; render(); });
-
-    $('panelGrip').addEventListener('click', function () {
-      $('panel').classList.toggle('open');
-    });
-
-    $('reqForm').addEventListener('submit', function (e) {
+    $('reqForm').addEventListener('submit', (e) => {
       e.preventDefault();
       sendRequest();
     });
 
-    $('reqRefresh').addEventListener('click', async function () {
+    $('reqRefresh').addEventListener('click', async () => {
       if (!hasRemote()) { toast('동기화를 먼저 연결해 주세요'); return; }
       await refresh(true);
       toast('새로고침했어요');
     });
 
-    // 설정 모달
-    const modal = $('settingsModal');
-    $('settingsBtn').addEventListener('click', function () {
+    const openSettings = () => {
       $('cfgUrl').value = state.cfg.url;
       $('cfgPin').value = state.cfg.pin;
       $('cfgMsg').hidden = true;
-      renderMembers();
-      modal.hidden = false;
+      renderMembersModal();
+      $('settingsModal').hidden = false;
+    };
+
+    $('settingsBtn').addEventListener('click', openSettings);
+    $('syncBtn').addEventListener('click', openSettings);
+    $('openInviteBtn').addEventListener('click', openSettings);
+    $('cfgClose').addEventListener('click', () => { $('settingsModal').hidden = true; });
+    $('settingsModal').addEventListener('click', (e) => {
+      if (e.target === $('settingsModal')) $('settingsModal').hidden = true;
     });
-    $('cfgClose').addEventListener('click', function () { modal.hidden = true; });
-    modal.addEventListener('click', function (e) { if (e.target === modal) modal.hidden = true; });
     $('copyInvite').addEventListener('click', copyInvite);
 
-    $('cfgSave').addEventListener('click', async function () {
+    $('cfgSave').addEventListener('click', async () => {
       const url = $('cfgUrl').value.trim();
       const pin = $('cfgPin').value.trim();
       const msg = $('cfgMsg');
-      msg.hidden = false;
-      msg.className = 'modal-msg';
       if (!url || !pin) {
-        msg.textContent = '주소와 PIN을 모두 넣어 주세요.';
-        msg.classList.add('err');
+        msg.textContent = '주소와 PIN을 모두 입력해 주세요.';
+        msg.hidden = false;
         return;
       }
-      state.cfg = { url: url, pin: pin };
-      msg.textContent = '확인 중…';
-      try {
-        const data = await remoteList();
-        state.remote = true;
-        state.demo = false;
-        applySnapshot(data);
-        saveCfg();
-        setSync(true, '동기화됨');
-        syncActors();
-        render();
-        msg.textContent = '연결됐어요 · 할 일 ' + state.tasks.length + '건 · 지시 ' + state.requests.length + '건 · 멤버 ' + memberList().length + '명';
-        msg.classList.add('ok');
-        setTimeout(function () { modal.hidden = true; }, 1100);
-        const a = aiActor();
-        if (a) bubbleSay(a, '동기화 연결 완료!');
-      } catch (e) {
-        msg.textContent = '연결하지 못했어요. 주소와 PIN을 확인해 주세요. (' + e.message + ')';
-        msg.classList.add('err');
-        setSync(null, '로컬 저장');
+      state.cfg = { url, pin };
+      saveCfg();
+      msg.textContent = '연결 확인 중…';
+      msg.hidden = false;
+      const ok = await refresh(true);
+      if (ok) {
+        $('settingsModal').hidden = true;
+        toast('구글 시트에 연결했어요');
+      } else {
+        msg.textContent = '연결하지 못했어요. 주소와 PIN을 다시 확인해 주세요.';
       }
     });
 
-    $('cfgDisconnect').addEventListener('click', function () {
+    $('cfgDisconnect').addEventListener('click', () => {
       state.cfg = { url: '', pin: '' };
       state.remote = false;
       saveCfg();
-      setSync(null, '로컬 저장');
+      setSync(null, '로컬');
       $('settingsModal').hidden = true;
-      toast('동기화를 해제했어요. 이 기기에 저장된 내용만 보입니다.');
-      render();
-      renderMembers();
+      toast('연결을 해제했어요');
     });
-
-    // 캐릭터 클릭(맵 위 아무 곳) — 캐릭터 근처를 누르면 인사
-    canvas.addEventListener('click', function (e) {
-      const rect = canvas.getBoundingClientRect();
-      const mx = (e.clientX - rect.left) / rect.width * W;
-      const my = (e.clientY - rect.top) / rect.height * H;
-      let hit = null, best = 13;
-      actorList.forEach(function (a) {
-        const d = Math.hypot(mx - a.x, my - (a.y - 9));
-        if (d < best) { best = d; hit = a; }
-      });
-      if (hit) {
-        bubbleSay(hit, hit.member.role === 'owner' ? '확인하고 있어요' : '네, 부르셨나요? 😊');
-        return;
-      }
-      const ai = aiActor();
-      if (ai && !blocked(mx, my)) {
-        ai.target = { x: mx, y: my };
-        ai.state = 'walk';
-        bubbleSay(ai, '갑니다~');
-      }
-    });
-
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') { $('settingsModal').hidden = true; }
-    });
-
-    // 다른 탭에서 돌아오면 최신 상태로
-    document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible' && hasRemote()) refresh(true);
-    });
-
-    // 지시 회신을 놓치지 않도록 가볍게 주기 확인
-    setInterval(function () {
-      if (document.visibilityState === 'visible' && hasRemote()) refresh(true);
-    }, 20000);
   }
 
-  /* ─────────────────────────── 시작 ─────────────────────────── */
-  function boot() {
+  async function start() {
     loadCfg();
-    readHashSync();
-    buildBackground();
-    initUI();
-
+    const fromHash = readHashSync();
     const local = loadLocal();
-    if (local && local.tasks && local.tasks.length) {
-      state.tasks = normalizeTasks(local.tasks);
-      state.requests = normalizeRequests(local.requests);
-      state.members = normalizeMembers(local.members);
-    } else if (!hasRemote()) {
-      state.tasks = normalizeTasks(DEMO_TASKS);
-      state.requests = [];
-      state.members = normalizeMembers(DEFAULT_MEMBERS);
-      state.demo = true;
-      saveLocal();
+
+    if (local) {
+      state.tasks = local.tasks || [];
+      state.requests = local.requests || [];
+      state.members = (local.members && local.members.length) ? local.members : DEFAULT_MEMBERS.slice();
     } else {
-      state.members = normalizeMembers(DEFAULT_MEMBERS);
+      state.tasks = DEMO_TASKS.slice();
+      state.members = DEFAULT_MEMBERS.slice();
+      state.demo = true;
     }
 
     syncActors();
-    fillAssigneeOptions();
+    initUI();
     render();
-
-    requestAnimationFrame(frame);
-
-    setTimeout(function () {
-      const a = aiActor();
-      if (a) bubbleSay(a, bubblePool[0] || '문 열었어요, 오늘도 화이팅!');
-    }, 900);
+    requestAnimationFrame(tick);
 
     if (hasRemote()) {
-      setSync(null, '연결 중');
-      refresh(false);
+      setSync(null, '확인 중');
+      const ok = await refresh(true);
+      if (ok && fromHash) toast('비서실에 연결했어요');
+      setInterval(() => { if (!document.hidden && hasRemote()) refresh(true); }, 30000);
     } else {
-      setSync(null, '로컬 저장');
+      setSync(null, state.demo ? '미리보기' : '로컬');
     }
-
-    $('footRight').textContent = navigator.onLine ? '' : '오프라인';
-    window.addEventListener('online', function () { if (hasRemote()) refresh(true); });
-    window.addEventListener('offline', function () { setSync(false, '오프라인'); });
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  start();
 })();
